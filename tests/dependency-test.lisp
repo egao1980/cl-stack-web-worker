@@ -32,7 +32,8 @@
      ("event-protocol")
      ("log-protocol")
      ("cl-stack-config")
-     ("cl-stack-pathlib"))
+     ("cl-stack-pathlib")
+     ("web-worker-storage"))
   (ok (member name (closure "cl-stack-web-worker") :test #'equal)))
 
 (deftest-parametrize what-a-world-does-not-carry

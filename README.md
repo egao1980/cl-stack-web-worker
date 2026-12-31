@@ -21,7 +21,8 @@ Brief: [cl-stack `docs/capabilities/web-worker.md`](https://github.com/egao1980/
 | Configuration | `cl-stack-config` | the application's file, then the page's values, then overrides |
 | Logging | `log-protocol` | `console-log-backend`, here |
 | JSON | `json-protocol` | its built-in backend |
-| Files | the CL file functions, `cl-stack-pathlib` | the VM's file system; `storage-settings` says where the persistent mount goes |
+| Files | the CL file functions, `cl-stack-pathlib` | the VM's file system, in memory |
+| Files that outlive the worker | the same, below a mount | [`web-worker-storage`](https://github.com/egao1980/web-worker-storage): OPFS, or IndexedDB |
 | What may load | `policy-protocol` | the rules in `cl-stack-web-worker/load-policy`, a build-time check |
 
 It calls three JavaScript functions: `timer.set` (asynchronous, `{"ms": N}`), `console.log` and `config.get`.
@@ -55,6 +56,13 @@ on the event loop. It signals no `error`.
 The page's configuration `{"api": {"url": "u"}, "debug": true}` is read as `APP_API__URL=u` and
 `APP_DEBUG=true`, above `app.toml` and below `:overrides`. An array is left out with the warning
 `page-value-ignored`.
+
+## Persistent files
+
+`(worker:start-app "app.toml" :storage t)` mounts a directory whose files are there again after a reload:
+`/data` in the browser's origin private file system, or what the keys `storage.mount` and `storage.kind`
+(`opfs`, `idbfs`, `memory`) say. `(web-worker-storage:flush)` stores what changed; conditions, limits and the
+worker's script: [web-worker-storage](https://github.com/egao1980/web-worker-storage).
 
 ## Event loop
 
