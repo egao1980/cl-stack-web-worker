@@ -2,8 +2,8 @@
 ;;; depends on: the protocols such a program needs, each with a backend that
 ;;; works there.
 (defsystem "cl-stack-web-worker"
-  :version "0.2.0"
-  :description "Facade for apps that run as a Lisp image in a web worker: the JavaScript bridge, the worker's event loop, configuration from the page, console logging, and the rules for what may load"
+  :version "0.3.0"
+  :description "Facade for apps that run as a Lisp image in a web worker: the JavaScript bridge, the worker's event loop, configuration from the page, console logging, persistent files, and the rules for what may load"
   :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on (;; Calls between page and Lisp, Lisp and JavaScript, and the VM glue
@@ -19,7 +19,9 @@
                ;; Configuration: the app's file, then the page.
                (:version "cl-stack-config" "0.3.2")
                ;; Paths and files, on the VM's file system.
-               (:version "cl-stack-pathlib" "0.30.1"))
+               (:version "cl-stack-pathlib" "0.30.1")
+               ;; A directory of it that outlives the worker, on request.
+               (:version "web-worker-storage" "0.1.0"))
   :serial t
   :pathname "src"
   :components ((:file "package")

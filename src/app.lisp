@@ -61,12 +61,19 @@ event backend runs its loop itself."
       (error (condition) (log-failure condition)))
     answer))
 
-(defun start-app (config-file &key (prefix "APP") overrides log-level page-log bridge)
+(defun start-app (config-file &key (prefix "APP") overrides log-level page-log storage bridge)
   "Start the application: ENSURE-BACKENDS with BRIDGE, SETUP-LOGGING at LOG-LEVEL (to
 the page too when PAGE-LOG), LOAD-PAGE-CONFIG of CONFIG-FILE with PREFIX and
-OVERRIDES. Sets CL-STACK-CONFIG:*CONFIG* to the configuration and returns it. BRIDGE is
-used only when no bridge is set."
+OVERRIDES, and when STORAGE is true WEB-WORKER-STORAGE:MOUNT-STORAGE with the
+STORAGE-SETTINGS. Sets CL-STACK-CONFIG:*CONFIG* to the configuration and returns it.
+BRIDGE is used only when no bridge is set.
+
+Storage that cannot be mounted is a WEB-WORKER-STORAGE:STORAGE-UNAVAILABLE; its restart
+CONTINUE goes on with files in memory only."
   (ensure-backends :bridge bridge)
   (setup-logging :level log-level :page page-log)
   (setf cl-stack-config:*config*
-        (load-page-config config-file :prefix prefix :overrides overrides)))
+        (load-page-config config-file :prefix prefix :overrides overrides))
+  (when storage
+    (apply #'web-worker-storage:mount-storage (storage-settings)))
+  cl-stack-config:*config*)

@@ -75,7 +75,8 @@ from the parts: how a host parses a namestring does not matter."
 (defun storage-settings (&optional (config cl-stack-config:*config*))
   "Where persistent storage is mounted, and of what kind, as a plist: :MOUNT a
 directory pathname (key storage.mount, default /data) and :KIND a string (key
-storage.kind, default \"opfs\"). Mounts nothing."
+storage.kind, default \"opfs\"). Mounts nothing: these are the arguments of
+WEB-WORKER-STORAGE:MOUNT-STORAGE, which START-APP calls with :STORAGE T."
   (list :mount (directory-pathname
                 (cl-stack-config:get-string config "storage.mount" :default "/data"))
         :kind (cl-stack-config:get-string config "storage.kind" :default "opfs")))
