@@ -1,0 +1,52 @@
+;;; One system an application that runs as a Lisp image in a web worker
+;;; depends on: the protocols such a program needs, each with a backend that
+;;; works there.
+(defsystem "cl-stack-web-worker"
+  :version "0.1.0"
+  :description "Facade for apps that run as a Lisp image in a web worker: the JavaScript bridge, the worker's event loop, configuration from the page, console logging, and the rules for what may load"
+  :author "Nikolai Matiushev"
+  :license "MIT"
+  :depends-on (;; Calls between page and Lisp, Lisp and JavaScript. The VM glue
+               ;; (js-bridge-backend-miser) joins when it exists.
+               (:version "js-bridge-protocol" "0.1.0")
+               ;; JSON: the protocol's built-in backend, nothing to load.
+               (:version "json-protocol" "0.22.0")
+               ;; Event loop and timers: the backend is in this system.
+               (:version "event-protocol" "0.11.0")
+               ;; Logging: the console backend is in this system.
+               (:version "log-protocol" "0.4.1")
+               ;; Configuration: the app's file, then the page.
+               (:version "cl-stack-config" "0.3.2")
+               ;; Paths and files, on the VM's file system.
+               (:version "cl-stack-pathlib" "0.30.1"))
+  :serial t
+  :pathname "src"
+  :components ((:file "package")
+               (:file "protocol"))
+  :in-order-to ((test-op (test-op "cl-stack-web-worker/tests"))))
+
+;;; What may load in a web worker, as policy-protocol rules. A build-time
+;;; check on the host: a world does not carry it, or the logic stack.
+(defsystem "cl-stack-web-worker/load-policy"
+  :depends-on ((:version "policy-protocol" "0.9.0")
+               (:version "logic-backend-datalog" "0.8.2"))
+  :serial t
+  :pathname "load-policy"
+  :components ((:file "package")))
+
+(defsystem "cl-stack-web-worker/tests"
+  :depends-on ("cl-stack-web-worker"
+               "cl-stack-web-worker/load-policy"
+               (:version "rove" "0.16.4"))
+  :pathname "tests"
+  :serial t
+  :components ((:file "package")
+               (:file "dependency-test")
+               (:file "events-test")
+               (:file "config-test")
+               (:file "logging-test")
+               (:file "app-test")
+               (:file "load-policy-test"))
+  :perform (test-op (o c)
+                    (unless (symbol-call :rove :run c)
+                      (error "tests failed for ~A" (component-name c)))))

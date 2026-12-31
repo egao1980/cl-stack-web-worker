@@ -1,0 +1,118 @@
+(in-package #:cl-stack-web-worker/tests)
+
+;;; The application: backends filled in, the entry the VM glue calls.
+
+(defmacro with-unset-backends (&body body)
+  "Run BODY with every backend variable the facade fills bound to NIL."
+  `(let ((bridge:*js-bridge* nil)
+         (event:*event-backend* nil)
+         (event:*event-loop* nil)
+         (config:*config* nil)
+         (log-protocol:*log-backend* nil)
+         (log-protocol:*log-level* :info)
+         (log-protocol:*log-async* nil)
+         (log-protocol:*log-filters* nil)
+         (log-protocol:*log-redactors* nil)
+         (log-protocol:*log-context* nil))
+     ,@body))
+
+(defmacro with-operations ((&rest names) &body body)
+  `(unwind-protect (progn ,@body)
+     (dolist (name ',names) (bridge:remove-operation name))))
+
+(deftest ensure-backends-fills-what-is-unset
+  (with-unset-backends
+    (let* ((b (page-bridge))
+           (backends (worker:ensure-backends :bridge b)))
+      (ok (eq b bridge:*js-bridge*))
+      (ok (typep event:*event-backend* 'worker:worker-event-backend))
+      (ok (event:event-loop-p event:*event-loop*))
+      (ok (typep log-protocol:*log-backend* 'worker:console-log-backend))
+      (ok (eq b (getf backends :bridge)))
+      (ok (eq event:*event-backend* (getf backends :events)))
+      (ok (eq log-protocol:*log-backend* (getf backends :logging)))
+      (ok (equal backends (worker:backends)))
+      (testing "what is set stays"
+        (let ((events event:*event-backend*)
+              (loop event:*event-loop*))
+          (worker:ensure-backends)
+          (ok (eq b bridge:*js-bridge*))
+          (ok (eq events event:*event-backend*))
+          (ok (eq loop event:*event-loop*)))))))
+
+(deftest the-entry-answers-then-runs-deferred-work
+  (with-unset-backends
+    (with-operations ("t.later")
+      (let ((b (page-bridge))
+            (ran '()))
+        (worker:ensure-backends :bridge b)
+        (bridge:define-operation "t.later" (args)
+          (event:defer event:*event-backend* event:*event-loop*
+                       (lambda () (push (list :deferred args) ran)))
+          (push :operation ran)
+          "answered")
+        (let ((reply (json:decode (worker:serve-message
+                                   (message "kind" "call" "id" 1 "op" "t.later" "args" 5)))))
+          (ok (eq t (field reply "ok")))
+          (ok (equal "answered" (field reply "value")))
+          (ok (equal '(:operation (:deferred 5)) (reverse ran))
+              "the deferred function ran before serve-message returned"))))))
+
+(deftest a-timer-set-in-an-operation-fires-through-the-entry
+  (with-unset-backends
+    (with-operations ("t.timer")
+      (let ((b (page-bridge))
+            (ran '()))
+        (worker:ensure-backends :bridge b)
+        (bridge:define-operation "t.timer" (args)
+          (declare (ignore args))
+          (event:sleep* event:*event-backend* event:*event-loop* 1
+                        :callback (lambda () (push :fired ran)))
+          "set")
+        (let ((reply (json:decode (worker:serve-message (message "kind" "call" "op" "t.timer")))))
+          (ok (equal "set" (field reply "value")) "a pending timer does not disturb the answer"))
+        (ok (null ran))
+        (let* ((pending (first (bridge:pending-calls :bridge b)))
+               (reply (json:decode (worker:serve-message
+                                    (message "kind" "result" "id" (bridge:pending-call-id pending)
+                                             "ok" t "value" :null)))))
+          (ok (eq t (field reply "ok")))
+          (ok (equal '(:fired) ran)))))))
+
+(deftest an-error-is-answered-and-logged
+  (with-unset-backends
+    (with-operations ("t.fail")
+      (let ((b (page-bridge)))
+        (worker:ensure-backends :bridge b)
+        (bridge:define-operation "t.fail" (args)
+          (declare (ignore args))
+          (error "no such record"))
+        (let ((reply (json:decode (worker:serve-message
+                                   (message "kind" "call" "id" 4 "op" "t.fail")))))
+          (ok (null (field reply "ok")))
+          (ok (eql 4 (field reply "id")))
+          (ok (equal "SIMPLE-ERROR" (field (field reply "error") "name")))
+          (ok (equal "no such record" (field (field reply "error") "message"))))
+        (let ((records (calls-of b "console.log")))
+          (ok (= 1 (length records)))
+          (ok (equal "error" (field (first records) "level")))
+          (ok (equal "cl-stack-web-worker" (field (first records) "logger")))
+          (ok (search "no such record" (field (first records) "msg")))
+          (ok (equal "SIMPLE-ERROR" (field (field (first records) "fields") "condition"))))
+        (testing "text that is no message is answered too"
+          (let ((reply (json:decode (worker:serve-message "not json"))))
+            (ok (null (field reply "ok")))
+            (ok (equal "BAD-MESSAGE" (field (field reply "error") "name")))))))))
+
+(deftest start-app
+  (with-unset-backends
+    (let* ((b (page-bridge :page-config (obj "api" (obj "url" "https://page"))))
+           (cfg (worker:start-app (config-file *app-toml*) :bridge b :log-level :debug)))
+      (ok (config:config-p cfg))
+      (ok (eq cfg config:*config*))
+      (ok (equal "https://page" (config:get-string cfg "api.url")))
+      (ok (eql 5 (config:get-integer cfg "api.timeout")))
+      (ok (eq b bridge:*js-bridge*))
+      (ok (typep event:*event-backend* 'worker:worker-event-backend))
+      (ok (typep log-protocol:*log-backend* 'worker:console-log-backend))
+      (ok (eq :debug log-protocol:*log-level*)))))
