@@ -143,9 +143,12 @@
 
 (deftest start-app-mounts-the-storage-on-request
   (with-unset-backends
-    (let ((web-worker-storage:*storage* nil)
-          (mounted '())
-          (b (page-bridge :page-config (obj "storage" (obj "mount" "/files")))))
+    (let* ((*default-pathname-defaults* (uiop:temporary-directory)) ; for its drive
+           (mount (format nil "~{/~a~}/cl-stack-web-worker-files"
+                          (rest (pathname-directory *default-pathname-defaults*))))
+           (web-worker-storage:*storage* nil)
+           (mounted '())
+           (b (page-bridge :page-config (obj "storage" (obj "mount" mount)))))
       (bridge:loopback-register b "storage.mount"
                                 (lambda (args)
                                   (push (list (gethash "mount" args) (gethash "kind" args)) mounted)
@@ -156,13 +159,16 @@
         (ok (null web-worker-storage:*storage*)))
       (testing "where the configuration says"
         (ok (config:config-p (worker:start-app (config-file *app-toml*) :storage t)))
-        (ok (equal '(("/files" "opfs")) mounted))
-        (ok (equal #p"/files/" (web-worker-storage:storage-mount web-worker-storage:*storage*))))
-      (testing "a failure passes, with its restarts"
+        (ok (equal (list (list mount "opfs")) mounted))
+        (ok (equal (getf (worker:storage-settings) :mount)
+                   (web-worker-storage:storage-mount web-worker-storage:*storage*))))
+      (testing "a failure passes, with its restarts: CONTINUE has a directory in memory"
         (bridge:loopback-register b "storage.mount" (lambda (args) (declare (ignore args)) (error "no")))
         (ok (signals (worker:start-app (config-file *app-toml*) :storage t)
                      'web-worker-storage:storage-error))
         (handler-bind ((web-worker-storage:storage-error #'continue))
           (worker:start-app (config-file *app-toml*) :storage t))
-        (ok (string= "memory"
-                     (web-worker-storage:storage-kind web-worker-storage:*storage*)))))))
+        (let ((directory (web-worker-storage:storage-mount web-worker-storage:*storage*)))
+          (ok (string= "memory" (web-worker-storage:storage-kind web-worker-storage:*storage*)))
+          (ok (uiop:directory-exists-p directory))
+          (uiop:delete-empty-directory (merge-pathnames directory)))))))
