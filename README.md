@@ -30,6 +30,10 @@ It calls three JavaScript functions: `timer.set` (asynchronous, `{"ms": N}`), `c
 They come with `js-bridge-backend-miser` (`js/web-worker.js`). HTTP requests need `http-fetch.js` of `http-backend-fetch`; an
 application that makes none can leave the file out.
 
+The worker's script gives the VM to the bridge, `jsBridge.attach(await createMiser(...))`, so that octets (the bodies of
+HTTP requests) go straight between Lisp vectors and JavaScript. Without it they travel as base64, about a hundred times
+slower.
+
 ## An application
 
 ```lisp
