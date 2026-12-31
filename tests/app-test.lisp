@@ -46,8 +46,8 @@
     (let ((b (page-bridge)))
       (bridge:loopback-register b "http.send"
                                 (lambda (args)
-                                  (obj "status" 200 "url" (gethash "url" args) "headers" #()
-                                       "body" (obj "text" "hello"))))
+                                  (values (obj "status" 200 "url" (gethash "url" args) "headers" #())
+                                          (list (map '(vector (unsigned-byte 8)) #'char-code "hello")))))
       (ok (typep (getf (worker:ensure-backends :bridge b) :http)
                  'http-backend-fetch:fetch-backend))
       (let ((response (http:get "https://example.org/a")))
