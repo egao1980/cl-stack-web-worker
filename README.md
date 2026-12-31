@@ -4,8 +4,11 @@ The facade for an application that runs as a Common Lisp image in a web worker (
 application depends on this one system and gets the cl-stack protocols such a program needs, each with a
 backend that works there. Libraries depend on the protocols only.
 
-Nothing here knows which Lisp is in the `.wasm`. The VM glue supplies the bridge to JavaScript; on any
-other Lisp the facade runs against the loopback bridge of `js-bridge-protocol`, which is how it is tested.
+On [Miser](https://github.com/egao1980/miser) it depends on
+[`js-bridge-backend-miser`](https://github.com/egao1980/js-bridge-backend-miser), the bridge to JavaScript, and
+`ensure-backends` sets it. On any other Lisp there is no such dependency, and the facade runs against the loopback
+bridge of `js-bridge-protocol`, which is how it is tested. An application in a browser:
+[cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app).
 
 Brief: [cl-stack `docs/capabilities/web-worker.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/web-worker.md).
 
@@ -13,7 +16,7 @@ Brief: [cl-stack `docs/capabilities/web-worker.md`](https://github.com/egao1980/
 
 | Concern | Protocol | Backend in a worker |
 |---|---|---|
-| Calls between page and Lisp, Lisp and JavaScript | `js-bridge-protocol` | the VM glue (to come); the loopback bridge elsewhere |
+| Calls between page and Lisp, Lisp and JavaScript | `js-bridge-protocol` | `js-bridge-backend-miser` on Miser; the loopback bridge elsewhere |
 | Event loop, timers | `event-protocol` | `worker-event-backend`, here |
 | Configuration | `cl-stack-config` | the application's file, then the page's values, then overrides |
 | Logging | `log-protocol` | `console-log-backend`, here |
@@ -22,6 +25,7 @@ Brief: [cl-stack `docs/capabilities/web-worker.md`](https://github.com/egao1980/
 | What may load | `policy-protocol` | the rules in `cl-stack-web-worker/load-policy`, a build-time check |
 
 It calls three JavaScript functions: `timer.set` (asynchronous, `{"ms": N}`), `console.log` and `config.get`.
+They come with `js-bridge-backend-miser` (`js/web-worker.js`).
 
 ## An application
 
@@ -36,7 +40,7 @@ It calls three JavaScript functions: `timer.set` (asynchronous, `{"ms": N}`), `c
 (bridge:define-operation "greet" (args)
   (format nil "Hello, ~a" (gethash "name" args)))
 
-;; Once, when the world starts. The VM glue has set the bridge.
+;; Once, when the world starts. On Miser this also sets the bridge.
 (defun main ()
   (worker:start-app "app.toml" :log-level :debug))
 

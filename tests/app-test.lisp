@@ -40,6 +40,12 @@
           (ok (eq events event:*event-backend*))
           (ok (eq loop event:*event-loop*)))))))
 
+(deftest the-bridge-of-this-lisp
+  (with-unset-backends
+    (let ((bridge (getf (worker:ensure-backends) :bridge)))
+      #+miser (ok (equal "miser" (bridge:bridge-name bridge)))
+      #-miser (ok (null bridge) "no VM glue: an application on another Lisp gives its bridge"))))
+
 (deftest the-entry-answers-then-runs-deferred-work
   (with-unset-backends
     (with-operations ("t.later")

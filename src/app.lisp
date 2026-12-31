@@ -8,10 +8,13 @@
 
 (defun ensure-backends (&key bridge)
   "Give every backend variable that is NIL its value for a web worker: the bridge
-(BRIDGE; without it the variable stays NIL, for the VM glue to set), the event backend
-and its loop, the log backend. What is set stays. Returns (BACKENDS)."
+(BRIDGE, else that of the VM: js-bridge-backend-miser on Miser; on a Lisp with no VM glue
+it stays NIL), the event backend and its loop, the log backend. What is set stays.
+Returns (BACKENDS)."
   (unless js-bridge-protocol:*js-bridge*
-    (setf js-bridge-protocol:*js-bridge* bridge))
+    (setf js-bridge-protocol:*js-bridge*
+          (or bridge
+              #+miser (js-bridge-backend-miser:make-miser-bridge))))
   (unless event-protocol:*event-backend*
     (setf event-protocol:*event-backend* (make-worker-event-backend)))
   (unless event-protocol:*event-loop*
