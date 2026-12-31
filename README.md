@@ -23,10 +23,12 @@ Brief: [cl-stack `docs/capabilities/web-worker.md`](https://github.com/egao1980/
 | JSON | `json-protocol` | its built-in backend |
 | Files | the CL file functions, `cl-stack-pathlib` | the VM's file system, in memory |
 | Files that outlive the worker | the same, below a mount | [`web-worker-storage`](https://github.com/egao1980/web-worker-storage): OPFS, or IndexedDB |
+| HTTP requests | `http-protocol` | [`http-backend-fetch`](https://github.com/egao1980/http-backend-fetch): `XMLHttpRequest` and `fetch` |
 | What may load | `policy-protocol` | the rules in `cl-stack-web-worker/load-policy`, a build-time check |
 
 It calls three JavaScript functions: `timer.set` (asynchronous, `{"ms": N}`), `console.log` and `config.get`.
-They come with `js-bridge-backend-miser` (`js/web-worker.js`).
+They come with `js-bridge-backend-miser` (`js/web-worker.js`). HTTP requests need `http-fetch.js` of `http-backend-fetch`; an
+application that makes none can leave the file out.
 
 ## An application
 

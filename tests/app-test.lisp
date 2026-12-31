@@ -7,6 +7,7 @@
   `(let ((bridge:*js-bridge* nil)
          (event:*event-backend* nil)
          (event:*event-loop* nil)
+         (http-protocol:*http-backend* nil)
          (config:*config* nil)
          (log-protocol:*log-backend* nil)
          (log-protocol:*log-level* :info)
@@ -39,6 +40,23 @@
           (ok (eq b bridge:*js-bridge*))
           (ok (eq events event:*event-backend*))
           (ok (eq loop event:*event-loop*)))))))
+
+(deftest http-requests-go-over-the-bridge
+  (with-unset-backends
+    (let ((b (page-bridge)))
+      (bridge:loopback-register b "http.send"
+                                (lambda (args)
+                                  (obj "status" 200 "url" (gethash "url" args) "headers" #()
+                                       "body" (obj "text" "hello"))))
+      (ok (typep (getf (worker:ensure-backends :bridge b) :http)
+                 'http-backend-fetch:fetch-backend))
+      (let ((response (http:get "https://example.org/a")))
+        (ok (equal "https://example.org/a" (http:response-url response)))
+        (ok (equalp (map 'vector #'char-code "hello") (http:response-body response))))
+      (testing "what is set stays"
+        (let ((mine (http-backend-fetch:make-fetch-backend)))
+          (setf http-protocol:*http-backend* mine)
+          (ok (eq mine (getf (worker:ensure-backends) :http))))))))
 
 (deftest the-bridge-of-this-lisp
   (with-unset-backends
