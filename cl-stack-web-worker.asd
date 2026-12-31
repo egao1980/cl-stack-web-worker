@@ -22,7 +22,11 @@
   :serial t
   :pathname "src"
   :components ((:file "package")
-               (:file "protocol"))
+               (:file "protocol")
+               (:file "events")
+               (:file "logging")
+               (:file "config")
+               (:file "app"))
   :in-order-to ((test-op (test-op "cl-stack-web-worker/tests"))))
 
 ;;; What may load in a web worker, as policy-protocol rules. A build-time
@@ -32,7 +36,10 @@
                (:version "logic-backend-datalog" "0.8.2"))
   :serial t
   :pathname "load-policy"
-  :components ((:file "package")))
+  :components ((:file "package")
+               (:file "needs")
+               (:file "policy")
+               (:file "closure")))
 
 (defsystem "cl-stack-web-worker/tests"
   :depends-on ("cl-stack-web-worker"
