@@ -45,6 +45,12 @@
      ("rove"))
   (ng (member name (closure "cl-stack-web-worker") :test #'equal)))
 
+(deftest the-vm-glue-is-a-dependency-on-its-lisp-only
+  (ok (eq (and (uiop:featurep :miser) t)
+          (and (member "js-bridge-backend-miser" (closure "cl-stack-web-worker")
+                       :test #'equal)
+               t))))
+
 (deftest nothing-depends-back-on-the-facade
   (dolist (name (closure "cl-stack-web-worker"))
     (ng (member "cl-stack-web-worker" (closure name) :test #'equal) name)))
