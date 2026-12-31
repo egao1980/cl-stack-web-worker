@@ -1,16 +1,18 @@
 (in-package #:cl-stack-web-worker)
 
 (defun backends ()
-  "The current backends: (:BRIDGE bridge :EVENTS event-backend :LOGGING log-backend)."
+  "The current backends: (:BRIDGE bridge :EVENTS event-backend :LOGGING log-backend
+:HTTP http-backend)."
   (list :bridge js-bridge-protocol:*js-bridge*
         :events event-protocol:*event-backend*
-        :logging log-protocol:*log-backend*))
+        :logging log-protocol:*log-backend*
+        :http http-protocol:*http-backend*))
 
 (defun ensure-backends (&key bridge)
   "Give every backend variable that is NIL its value for a web worker: the bridge
 (BRIDGE, else that of the VM: js-bridge-backend-miser on Miser; on a Lisp with no VM glue
-it stays NIL), the event backend and its loop, the log backend. What is set stays.
-Returns (BACKENDS)."
+it stays NIL), the event backend and its loop, the log backend, the HTTP backend. What is
+set stays. Returns (BACKENDS)."
   (unless js-bridge-protocol:*js-bridge*
     (setf js-bridge-protocol:*js-bridge*
           (or bridge
@@ -22,6 +24,8 @@ Returns (BACKENDS)."
           (event-protocol:make-event-loop event-protocol:*event-backend*)))
   (unless log-protocol:*log-backend*
     (setf log-protocol:*log-backend* (make-console-log-backend)))
+  (unless http-protocol:*http-backend*
+    (setf http-protocol:*http-backend* (http-backend-fetch:make-fetch-backend)))
   (backends))
 
 (defun log-failure (condition)
