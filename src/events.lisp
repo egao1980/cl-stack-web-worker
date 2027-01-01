@@ -135,25 +135,28 @@ STOP or closing ended it, NIL when nothing is ready any more."
 
 (defun idle-p (loop)
   "Is nothing left that can call back on LOOP?"
-  (not (or (with-loop-lock (loop) (or (loop-head loop) (loop-timers loop)))
-           (event-protocol:event-loop-work-pending-p loop))))
+  ;; Submitted work first: a task that has ended has queued its callback before.
+  (not (or (event-protocol:event-loop-work-pending-p loop)
+           (with-loop-lock (loop) (or (loop-head loop) (loop-timers loop))))))
 
 (defun wait-for-work (backend loop)
   "Wait until LOOP has work or something it waited for has ended. Return NIL when that
 could never come: on the thread that takes the host's messages only the other threads of
 the image can bring it."
-  (when (and (eq (concurrency-protocol:current-thread) (backend-host backend))
-             (not (event-protocol:submitted-work-p loop)))
-    (return-from wait-for-work nil))
-  (unwind-protect
-       (or (with-loop-lock (loop)
-             (or (loop-head loop)
-                 (event-protocol:event-loop-closed-p loop)
-                 (not (setf (loop-waiting-p loop) t))))
-           (handler-case (concurrency-protocol:wait-on-semaphore (loop-wakeup loop))
-             (concurrency-protocol:unwakeable-wait () nil)))
-    (with-loop-lock (loop)
-      (setf (loop-waiting-p loop) nil))))
+  ;; Submitted work first, as in IDLE-P.
+  (let ((may-wait (or (event-protocol:submitted-work-p loop)
+                      (not (eq (concurrency-protocol:current-thread)
+                               (backend-host backend))))))
+    (unwind-protect
+         (or (with-loop-lock (loop)
+               (or (loop-head loop)
+                   (event-protocol:event-loop-closed-p loop)
+                   (not (setf (loop-waiting-p loop) t))))
+             (and may-wait
+                  (handler-case (concurrency-protocol:wait-on-semaphore (loop-wakeup loop))
+                    (concurrency-protocol:unwakeable-wait () nil))))
+      (with-loop-lock (loop)
+        (setf (loop-waiting-p loop) nil)))))
 
 (defun run-ready (backend loop)
   "RUN without the wait: DRAIN as a run of LOOP, unless another thread runs it."
@@ -172,7 +175,9 @@ the image can bring it."
                       (when (or (drain loop)
                                 (and stop-when-idle (idle-p loop)))
                         (return))
-                      (unless (wait-for-work backend loop)
+                      (unless (or (wait-for-work backend loop)
+                                  ;; the last task may have ended without a callback
+                                  (and stop-when-idle (idle-p loop)))
                         (cerror "Return from RUN; timers fire in later messages."
                                 'event-would-block :backend backend :loop loop)
                         (return)))))
