@@ -2,14 +2,14 @@
 ;;; depends on: the protocols such a program needs, each with a backend that
 ;;; works there.
 (defsystem "cl-stack-web-worker"
-  :version "0.5.0"
+  :version "0.5.1"
   :description "Facade for apps that run as a Lisp image in a web worker: the JavaScript bridge, the worker's event loop, threads whose waits leave the page its turns, configuration from the page, console logging, persistent files, and the rules for what may load"
   :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on (;; Calls between page and Lisp, Lisp and JavaScript, and the VM glue
                ;; of each Lisp that runs in a worker.
                (:version "js-bridge-protocol" "0.2.0")
-               (:feature :miser (:version "js-bridge-backend-miser" "0.2.0"))
+               (:feature :miser (:version "js-bridge-backend-miser" "0.3.0"))
                ;; JSON: the protocol's built-in backend, nothing to load.
                (:version "json-protocol" "0.22.0")
                ;; Threads: fibers on a VM that has none, which SERVE-MESSAGE drives.

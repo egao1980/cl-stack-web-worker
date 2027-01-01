@@ -13,9 +13,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   require(scripts.find((file) => file.endsWith('/js-bridge.js'))); // the others need it
   scripts.forEach((file) => require(file));
   for (const method of ['debug', 'info', 'warn', 'error']) console[method] = () => {};
-  const miser = jsBridge.attach(await require(vm)({ hostFunctions: jsBridge.hostFunctions }));
+  const miser = await require(vm)(jsBridge.vmOptions());
   miser.boot(new Uint8Array(fs.readFileSync(world)));
+  const memory = miser.HEAPU8.length;
   const kernel = miser.call('worker-world:start', '');
+  // The thread stacks of a VM that has no threads would be 12 MiB (#10).
+  if (kernel === 'fibers') assert.ok(miser.HEAPU8.length - memory < 8 << 20, `the start takes ${(miser.HEAPU8.length - memory) / (1 << 20)} MiB`);
   const entry = (text) => miser.call('worker-world:entry', text);
   jsBridge.connect(entry);
 
