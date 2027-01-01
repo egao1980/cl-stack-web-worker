@@ -139,22 +139,27 @@ STOP or closing ended it, NIL when nothing is ready any more."
   (not (or (event-protocol:event-loop-work-pending-p loop)
            (with-loop-lock (loop) (or (loop-head loop) (loop-timers loop))))))
 
-(defun wait-for-work (backend loop)
+(defun wait-for-work (backend loop stop-when-idle)
   "Wait until LOOP has work or something it waited for has ended. Return NIL when that
 could never come: on the thread that takes the host's messages only the other threads of
 the image can bring it."
-  ;; Submitted work first, as in IDLE-P.
-  (let ((may-wait (or (event-protocol:submitted-work-p loop)
-                      (not (eq (concurrency-protocol:current-thread)
-                               (backend-host backend))))))
+  (flet ((wait ()
+           (handler-case (concurrency-protocol:wait-on-semaphore (loop-wakeup loop))
+             (concurrency-protocol:unwakeable-wait () nil)))
+         (work-p ()
+           (or (loop-head loop) (event-protocol:event-loop-closed-p loop))))
     (unwind-protect
+         ;; First LOOP-WAITING-P: what ends after the looks signals.
          (or (with-loop-lock (loop)
-               (or (loop-head loop)
-                   (event-protocol:event-loop-closed-p loop)
+               (or (work-p)
                    (not (setf (loop-waiting-p loop) t))))
-             (and may-wait
-                  (handler-case (concurrency-protocol:wait-on-semaphore (loop-wakeup loop))
-                    (concurrency-protocol:unwakeable-wait () nil))))
+             (and (event-protocol:submitted-work-p loop)
+                  (wait))
+             ;; No submitted work is left, and what it scheduled is there.
+             (with-loop-lock (loop) (work-p))
+             (and stop-when-idle (idle-p loop))
+             (and (not (eq (concurrency-protocol:current-thread) (backend-host backend)))
+                  (wait)))
       (with-loop-lock (loop)
         (setf (loop-waiting-p loop) nil)))))
 
@@ -175,9 +180,7 @@ the image can bring it."
                       (when (or (drain loop)
                                 (and stop-when-idle (idle-p loop)))
                         (return))
-                      (unless (or (wait-for-work backend loop)
-                                  ;; the last task may have ended without a callback
-                                  (and stop-when-idle (idle-p loop)))
+                      (unless (wait-for-work backend loop stop-when-idle)
                         (cerror "Return from RUN; timers fire in later messages."
                                 'event-would-block :backend backend :loop loop)
                         (return)))))
