@@ -29,6 +29,7 @@
     ((name)
      ("js-bridge-protocol")
      ("json-protocol")
+     ("concurrency-protocol")
      ("event-protocol")
      ("log-protocol")
      ("cl-stack-config")

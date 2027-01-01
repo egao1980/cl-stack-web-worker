@@ -5,6 +5,8 @@
    ;; the application
    #:start-app
    #:serve-message
+   #:operation-order
+   #:*turn-seconds*
    #:ensure-backends
    #:backends
    ;; event loop

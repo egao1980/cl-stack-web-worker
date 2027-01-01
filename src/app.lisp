@@ -28,43 +28,6 @@ set stays. Returns (BACKENDS)."
     (setf http-protocol:*http-backend* (http-backend-fetch:make-fetch-backend)))
   (backends))
 
-(defun log-failure (condition)
-  "Log CONDITION at :ERROR. Signals no error, whatever the log backend does."
-  (handler-case
-      (log-protocol:log-record :error "cl-stack-web-worker"
-                               (format nil "Operation failed: ~a" condition)
-                               (list :condition
-                                     (symbol-name (class-name (class-of condition)))))
-    (error (failure)
-      (write-fallback-line :error "cl-stack-web-worker"
-                           (format nil "~s could not be logged: ~s"
-                                   (class-name (class-of condition))
-                                   (class-name (class-of failure)))))))
-
-(defun run-ready-work ()
-  "Run what is ready on the current event loop, when it is a worker's: another
-backend's RUN could block."
-  (let ((backend event-protocol:*event-backend*)
-        (loop event-protocol:*event-loop*))
-    (when (and (typep backend 'worker-event-backend)
-               (typep loop 'worker-event-loop)
-               (not (event-protocol:event-loop-closed-p loop)))
-      (run-ready backend loop))))
-
-(defun serve-message (text)
-  "The entry the VM glue calls for each message of the host: handle the message
-TEXT on the current bridge, run the event loop's ready work, return the text of the
-answer. An operation that fails is answered as a failure and logged at :ERROR. Timers
-stay outstanding for later messages. Signals no ERROR.
-
-The ready work runs only on a WORKER-EVENT-BACKEND. An application that set another
-event backend runs its loop itself."
-  (let ((answer (let ((js-bridge-protocol:*operation-error-hook* #'log-failure))
-                  (js-bridge-protocol:handle-message text))))
-    (handler-case (run-ready-work)
-      (error (condition) (log-failure condition)))
-    answer))
-
 (defun start-app (config-file &key (prefix "APP") overrides log-level page-log storage bridge)
   "Start the application: ENSURE-BACKENDS with BRIDGE, SETUP-LOGGING at LOG-LEVEL (to
 the page too when PAGE-LOG), LOAD-PAGE-CONFIG of CONFIG-FILE with PREFIX and

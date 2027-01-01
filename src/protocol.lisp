@@ -4,11 +4,13 @@
 
 (defclass worker-event-backend (event-protocol:event-backend)
   ((bridge :initarg :bridge :initform nil :reader backend-bridge
-           :documentation "NIL: the current *JS-BRIDGE* when a timer is set."))
+           :documentation "NIL: the current *JS-BRIDGE* when a timer is set.")
+   (host :initform (concurrency-protocol:current-thread) :accessor backend-host
+         :documentation "The thread that takes the host's messages."))
   (:default-initargs :name "web-worker")
-  (:documentation "The event loop of a web worker: Lisp runs one message to
-completion; deferred work runs when the message is answered, a timer in a
-later message."))
+  (:documentation "The event loop of a web worker: deferred work runs when the message
+is answered, a timer in a later message. A thread that waits leaves the messages their
+turn."))
 
 (defclass console-log-backend (log-protocol:log-backend)
   ((bridge :initarg :bridge :initform nil :reader backend-bridge

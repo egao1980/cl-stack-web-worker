@@ -2,8 +2,8 @@
 ;;; depends on: the protocols such a program needs, each with a backend that
 ;;; works there.
 (defsystem "cl-stack-web-worker"
-  :version "0.4.2"
-  :description "Facade for apps that run as a Lisp image in a web worker: the JavaScript bridge, the worker's event loop, configuration from the page, console logging, persistent files, and the rules for what may load"
+  :version "0.5.0"
+  :description "Facade for apps that run as a Lisp image in a web worker: the JavaScript bridge, the worker's event loop, threads whose waits leave the page its turns, configuration from the page, console logging, persistent files, and the rules for what may load"
   :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on (;; Calls between page and Lisp, Lisp and JavaScript, and the VM glue
@@ -12,6 +12,8 @@
                (:feature :miser (:version "js-bridge-backend-miser" "0.2.0"))
                ;; JSON: the protocol's built-in backend, nothing to load.
                (:version "json-protocol" "0.22.0")
+               ;; Threads: fibers on a VM that has none, which SERVE-MESSAGE drives.
+               (:version "concurrency-protocol" "0.5.0")
                ;; Event loop and timers: the backend is in this system.
                (:version "event-protocol" "0.11.0")
                ;; Logging: the console backend is in this system.
@@ -31,6 +33,7 @@
                (:file "protocol")
                (:file "events")
                (:file "logging")
+               (:file "turns")
                (:file "config")
                (:file "app"))
   :in-order-to ((test-op (test-op "cl-stack-web-worker/tests"))))
@@ -59,6 +62,7 @@
                (:file "config-test")
                (:file "logging-test")
                (:file "app-test")
+               (:file "turns-test")
                (:file "load-policy-test"))
   :perform (test-op (o c)
                     (unless (symbol-call :rove :run c)

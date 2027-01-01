@@ -2,20 +2,27 @@
 
 ;;; The application: backends filled in, the entry the VM glue calls.
 
+(defparameter *application-state*
+  '((bridge:*js-bridge*) (event:*event-backend*) (event:*event-loop*)
+    (http-protocol:*http-backend*) (config:*config*)
+    (log-protocol:*log-backend*) (log-protocol:*log-level* . :info)
+    (log-protocol:*log-async*) (log-protocol:*log-filters*)
+    (log-protocol:*log-redactors*) (log-protocol:*log-context*)
+    ;; a slow machine is no late answer
+    (worker:*turn-seconds* . 20))
+  "The variables an application sets, each with its value before it starts.")
+
 (defmacro with-unset-backends (&body body)
-  "Run BODY with every backend variable the facade fills bound to NIL."
-  `(let ((bridge:*js-bridge* nil)
-         (event:*event-backend* nil)
-         (event:*event-loop* nil)
-         (http-protocol:*http-backend* nil)
-         (config:*config* nil)
-         (log-protocol:*log-backend* nil)
-         (log-protocol:*log-level* :info)
-         (log-protocol:*log-async* nil)
-         (log-protocol:*log-filters* nil)
-         (log-protocol:*log-redactors* nil)
-         (log-protocol:*log-context* nil))
-     ,@body))
+  "Run BODY with every backend variable the facade fills set to NIL. Set, not bound: an
+operation runs in a thread, and a native thread does not see the bindings of this one."
+  `(let ((before (loop for (name) in *application-state* collect (symbol-value name))))
+     (unwind-protect
+          (progn
+            (loop for (name . value) in *application-state* do (setf (symbol-value name) value))
+            ,@body)
+       (loop for (name) in *application-state*
+             for value in before
+             do (setf (symbol-value name) value)))))
 
 (defmacro with-operations ((&rest names) &body body)
   `(unwind-protect (progn ,@body)

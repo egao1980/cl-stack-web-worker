@@ -107,17 +107,15 @@
                                                                  (declare (ignore status)))))
             'event:unsupported-operation))))
 
-(deftest no-thread-to-submit-to
+(deftest submit-makes-a-thread
   (with-worker-loop (b eb el)
     (let ((ran '()))
-      (ok (signals (setf *sink* (event:submit eb el (lambda () (push :thunk ran) 42)
-                                              :executor #'funcall))
-              'event:unsupported-operation))
-      (ok (null ran))
-      (testing "continue runs the thunk on the loop, then its callback"
-        (handler-bind ((event:unsupported-operation (lambda (c) (continue c))))
-          (event:submit eb el (lambda () (push :thunk ran) 42)
-                        :callback (lambda (&rest values) (push (list :callback values) ran))))
-        (ok (null ran) "as deferred work, not during submit")
+      (event:submit eb el (lambda () (push :thunk ran) 42)
+                    :callback (lambda (value) (push (list :callback value) ran)))
+      (event:run eb el)
+      (ok (equal '(:thunk (:callback 42)) (reverse ran)) "RUN waited for it")
+      (testing "an executor is used when given"
+        (event:submit eb el (lambda () (error "no")) :executor #'funcall
+                                                     :error-callback (lambda (condition) (push (princ-to-string condition) ran)))
         (event:run eb el)
-        (ok (equal '(:thunk (:callback (42))) (reverse ran)))))))
+        (ok (equal "no" (first ran)))))))

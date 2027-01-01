@@ -12,7 +12,7 @@
   (ok (equal '(:processes) (rules:system-needs "process-backend-uiop")))
   (ok (member :native-libraries (rules:system-needs "event-backend-libuv")))
   (ok (member :sockets (rules:system-needs "http-backend-async")))
-  (ok (member :threads (rules:system-needs "cl-stack-executors")))
+  (ok (member :threads (rules:system-needs "event-backend-libuv")))
   (ok (null (rules:system-needs "no-such-system-anywhere")))
   (ok (null (rules:system-needs "json-protocol")))
   (testing "declared, sorted, replaced"
@@ -32,7 +32,7 @@
      ("process-backend-uiop" :forbid)
      ("event-backend-libuv" :forbid)
      ("http-backend-async" :forbid)
-     ("cl-stack-executors" :forbid)
+     ("cl-stack-executors" :permit)
      ("json-protocol" :permit)
      ("no-such-system-anywhere" :permit))
   (let ((decision (rules:check-system system)))
