@@ -31,9 +31,13 @@ It calls four JavaScript functions: `timer.set` (asynchronous, `{"ms": N}`), `co
 come with `js-bridge-backend-miser` (`js/web-worker.js`), and `answer.post` from [`js/late-answers.js`](js/late-answers.js) here. HTTP requests need `http-fetch.js` of `http-backend-fetch`; an
 application that makes none can leave the file out.
 
-The worker's script gives the VM to the bridge, `jsBridge.attach(await createMiser(...))`, so that octets (the bodies of
-HTTP requests) go straight between Lisp vectors and JavaScript. Without it they travel as base64, about a hundred times
-slower.
+The worker's script makes the VM with `createMiser(jsBridge.vmOptions({ print, printErr }))`. That gives the bridge
+the VM, so that octets (the bodies of HTTP requests) go straight between Lisp vectors and JavaScript. Without it they
+travel as base64, about a hundred times slower, and the bridge warns on the console.
+
+**Memory.** Take Miser's VM from a build of `egao1980/miser` with [#100](https://github.com/egao1980/miser/pull/100).
+At the start `concurrency-protocol` tries whether the VM has threads; older builds allocate 12 MiB of thread stacks for
+that, which WebAssembly never gives back (#10). The stacks of a fiber are about 0.5 MiB while it runs.
 
 ## An application
 
@@ -144,6 +148,10 @@ bordeaux-threads makes them; a system on `concurrency-protocol` needs nothing.
 VM for a web worker under Node.js with a real host.
 
 ## Changes
+
+### 0.5.1
+
+- `js-bridge-backend-miser` 0.3.0: `jsBridge.vmOptions`, and a warning when octets go as base64.
 
 ### 0.5.0
 
