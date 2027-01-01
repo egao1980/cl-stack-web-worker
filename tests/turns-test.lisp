@@ -307,6 +307,26 @@ FORM...)."
       (setf stop t)
       (ok (page-goes-on b (lambda () (late-answers b)))))))
 
+(deftest an-answer-does-not-wait-for-a-computation
+  (let ((stop nil))
+    (setf (worker:operation-order "t.compute") :independent)
+    (unwind-protect
+         (with-page (b ("t.compute" (args)
+                        (loop until stop do (threads:thread-yield))
+                        "computed")
+                       ("t.quick" (args) "quick"))
+           (ok (equal "" (call-and-park 1 "t.compute")))
+           (let ((began (get-internal-real-time))
+                 (answer (let ((worker:*turn-seconds* 5))
+                           (call-operation 2 "t.quick"))))
+             (ok (search "quick" answer))
+             (ok (< (- (get-internal-real-time) began) (* 2 internal-time-units-per-second))
+                 "the turn ends with its answer"))
+           (setf stop t)
+           (ok (page-goes-on b (lambda () (late-answers b)))))
+      (setf stop t
+            (worker:operation-order "t.compute") :in-order))))
+
 ;;; The JavaScript half
 
 (deftest the-javascript-half-is-registered

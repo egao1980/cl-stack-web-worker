@@ -159,12 +159,21 @@ worker's: another backend's RUN could block."
 (defun seconds-until (end)
   (max 0 (/ (- end (get-internal-real-time)) internal-time-units-per-second)))
 
-(defun run-fibers (start-ready-work seconds)
-  "Let the threads run until none is runnable or SECONDS are over."
+(defun run-fibers (call start-ready-work seconds)
+  "Let the threads run until none is runnable or SECONDS are over. CALL, when there is one,
+ends the turn earlier: when it is answered and the event loop's ready work has ended."
   (loop with end = (+ (get-internal-real-time) (* seconds internal-time-units-per-second))
-        do (concurrency-protocol:run-scheduler :time-limit (seconds-until end))
-        while (and (funcall start-ready-work)
-                   (plusp (seconds-until end)))))
+        with worker = nil
+        ;; A limit of 0 is one switch.
+        for status = (concurrency-protocol:run-scheduler :time-limit 0)
+        for new-worker = (funcall start-ready-work)
+        for answered = (and call (call-answer call))
+        do (when new-worker
+             (setf worker new-worker))
+        while (and (or new-worker (eq status :runnable))
+                   (plusp (seconds-until end)))
+        until (and answered
+                   (not (and worker (concurrency-protocol:thread-alive-p worker))))))
 
 (defun wait-for-threads (call start-ready-work seconds)
   "Wait until CALL, when there is one, and the event loop's ready work have ended or
@@ -204,7 +213,7 @@ than needed stays."
   "Let threads run: that of CALL, when there is one, and what else is runnable."
   (let ((start-ready-work (ready-work-starter turns)))
     (if (eq :fibers (concurrency-protocol:concurrency-kernel))
-        (run-fibers start-ready-work (or *turn-seconds* 1/100))
+        (run-fibers call start-ready-work (or *turn-seconds* 1/100))
         (wait-for-threads call start-ready-work (or *turn-seconds* 1/10)))
     (setf (turns-active-p turns) nil)
     ;; A native thread may have deferred work after the last look.
