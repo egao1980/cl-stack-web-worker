@@ -54,3 +54,16 @@ a worker has no thread to write them later."
   (log-protocol:set-level (or level *default-log-level*))
   (setf log-protocol:*log-async* nil
         log-protocol:*log-backend* (make-console-log-backend :bridge bridge :page page)))
+
+(defun log-failure (condition)
+  "Log CONDITION at :ERROR. Signals no error, whatever the log backend does."
+  (handler-case
+      (log-protocol:log-record :error "cl-stack-web-worker"
+                               (format nil "Operation failed: ~a" condition)
+                               (list :condition
+                                     (symbol-name (class-name (class-of condition)))))
+    (error (failure)
+      (write-fallback-line :error "cl-stack-web-worker"
+                           (format nil "~s could not be logged: ~s"
+                                   (class-name (class-of condition))
+                                   (class-name (class-of failure)))))))

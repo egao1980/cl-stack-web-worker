@@ -52,12 +52,13 @@ nothing is known about."
 
 ;;; The stack's systems that are known to need something. cffi and
 ;;; bordeaux-threads are not here: they load in a worker and fail only when used.
+;;; A system on concurrency-protocol, such as cl-stack-executors, needs nothing: its
+;;; threads are fibers there.
 
 (declare-system-needs "process-backend-uiop" :processes)
 (declare-system-needs "event-backend-libuv" :native-libraries :threads)
 (declare-system-needs "event-backend-libev" :native-libraries :threads)
 (declare-system-needs "http-backend-async" :sockets)
 (declare-system-needs "usocket" :sockets)
-(declare-system-needs "cl-stack-executors" :threads)
 (declare-system-needs "cl-stack-ssl" :native-libraries)
 (declare-system-needs "sql-backend-sqlite3" :native-libraries)

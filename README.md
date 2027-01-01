@@ -17,6 +17,7 @@ Brief: [cl-stack `docs/capabilities/web-worker.md`](https://github.com/egao1980/
 | Concern | Protocol | Backend in a worker |
 |---|---|---|
 | Calls between page and Lisp, Lisp and JavaScript | `js-bridge-protocol` | `js-bridge-backend-miser` on Miser; the loopback bridge elsewhere |
+| Threads, locks, waits | `concurrency-protocol` | fibers where the VM has no threads; `serve-message` drives them |
 | Event loop, timers | `event-protocol` | `worker-event-backend`, here |
 | Configuration | `cl-stack-config` | the application's file, then the page's values, then overrides |
 | Logging | `log-protocol` | `console-log-backend`, here |
@@ -26,8 +27,8 @@ Brief: [cl-stack `docs/capabilities/web-worker.md`](https://github.com/egao1980/
 | HTTP requests | `http-protocol` | [`http-backend-fetch`](https://github.com/egao1980/http-backend-fetch): `XMLHttpRequest` and `fetch` |
 | What may load | `policy-protocol` | the rules in `cl-stack-web-worker/load-policy`, a build-time check |
 
-It calls three JavaScript functions: `timer.set` (asynchronous, `{"ms": N}`), `console.log` and `config.get`.
-They come with `js-bridge-backend-miser` (`js/web-worker.js`). HTTP requests need `http-fetch.js` of `http-backend-fetch`; an
+It calls four JavaScript functions: `timer.set` (asynchronous, `{"ms": N}`), `console.log` and `config.get`, which
+come with `js-bridge-backend-miser` (`js/web-worker.js`), and `answer.post` from [`js/late-answers.js`](js/late-answers.js) here. HTTP requests need `http-fetch.js` of `http-backend-fetch`; an
 application that makes none can leave the file out.
 
 The worker's script gives the VM to the bridge, `jsBridge.attach(await createMiser(...))`, so that octets (the bodies of
@@ -59,6 +60,42 @@ slower.
 `serve-message` answers the message, logs an operation that fails, and then runs what the operation left
 on the event loop. It signals no `error`.
 
+## Operations that wait
+
+Each operation runs in a thread. It may sleep, wait for a lock, a future or an answer of JavaScript, and the
+worker goes on with other messages meanwhile:
+
+```lisp
+(bridge:define-operation "report" (args)
+  (let ((rows (stack-executors:executor-submit *pool* (lambda () (read-rows args)))))
+    (stack-concurrency:thread-sleep 1/2)
+    (summary (stack-executors:future-value rows))))
+```
+
+- `serve-message` returns `""` for a message whose operation waits. The answer comes later with the JavaScript
+  function `answer.post`, which posts `{ answer: text }` to the page; set `webWorkerHost.postAnswer` for anything
+  else. So the worker's script posts what the entry returns only when it is not empty, and the page finds the call
+  by its `id`.
+- Wait with the operations of `concurrency-protocol` (`thread-sleep`, not `cl:sleep`, which stops the image).
+- A long computation is not interrupted. Call `(stack-concurrency:thread-yield)` in its loop: after
+  `*turn-seconds*` the host gets its turn.
+- On a VM with threads, and on SBCL, CCL and ABCL, the same code runs in native threads. A turn then waits up to
+  `*turn-seconds*` for its own answer before it returns `""`. Such a thread sees global values, not what the caller
+  of `serve-message` has bound.
+
+**Order.** Operations do not overtake each other. One starts when all that the page called before it have ended,
+also when one of them waits, and the answers go out in the same order. So a click is handled before the key press
+that came after it, whatever the click waits for. An operation that may run beside the others says so:
+
+```lisp
+(setf (worker:operation-order "report") :independent)   ; the default is :in-order
+```
+
+It starts at once, and nothing waits for it. Make an operation `:independent` too when one that waits needs it:
+if "ask" waits for the page to call "reply", "reply" must be able to pass. Results of `js-call-async` are never held;
+their callbacks run at once, in the order they arrive, outside any thread: a callback does not wait, it
+signals a semaphore or settles a promise.
+
 The page's configuration `{"api": {"url": "u"}, "debug": true}` is read as `APP_API__URL=u` and
 `APP_DEBUG=true`, above `app.toml` and below `:overrides`. An array is left out with the warning
 `page-value-ignored`.
@@ -72,19 +109,19 @@ worker's script: [web-worker-storage](https://github.com/egao1980/web-worker-sto
 
 ## Event loop
 
-A worker runs one message to completion on one thread. A timer is a later message.
+A timer is a later message. What is ready runs in a thread of its own, one function after the other.
 
 | `event-protocol` operation | In a worker |
 |---|---|
 | `make-event-loop`, `close-event-loop`, `event-loop-closed-p` | work; closing cancels what is scheduled |
 | `defer`, `call-soon`, `wake-call` | the function runs, in order, when the current message has been answered, or in `run` |
-| `wake` | nothing to do on one thread |
+| `wake` | wakes a `run` that waits |
 | `sleep*` | JavaScript `timer.set`; the callback runs in a later message |
 | `cancel` | works for deferred functions and timers |
-| `run` | runs what is ready, also what that schedules. With timers outstanding it then signals `event-would-block`; the restart `continue` returns and leaves them to later messages |
+| `run` | in an operation or another thread: as the protocol says, it waits for timers and submitted work. One thread at a time for a loop: `wait-promise` needs no `run`, `run-promise` makes a loop of its own. On the host's own stack, for example before the first message: with timers outstanding it signals `event-would-block`; the restart `continue` returns and leaves them to later messages |
 | `stop` | as the protocol says; a stopped `run` returns without `event-would-block` |
 | `register-io` | `unsupported-operation`: no descriptors |
-| `submit` | `unsupported-operation`: no thread to hop to. The restart `continue` runs the thunk as deferred work, then its callback |
+| `submit` | the thunk runs in a new thread, or with `:executor`; its callback on the loop |
 
 ## What may load
 
@@ -98,10 +135,23 @@ A worker runs one message to completion on one thread. A timer is a later messag
 ```
 
 A system may need `:native-libraries`, `:processes`, `:sockets` or `:threads`; the policy
-`web-worker-load` forbids each one the target does not provide.
+`web-worker-load` forbids each one the target does not provide. `:threads` means native ones, as
+bordeaux-threads makes them; a system on `concurrency-protocol` needs nothing.
 
 ## Tests
 
-`cl-repo test`
+`cl-repo test`. On a build of Miser: `tests/miser/run.sh fibers|threads|wasm|wasm-threads`; the last two drive the
+VM for a web worker under Node.js with a real host.
+
+## Changes
+
+### 0.5.0
+
+- Operations run in threads, and `serve-message` drives the fiber scheduler of `concurrency-protocol` 0.5.0 (#8). An
+  operation that waits is answered later through `answer.post`; the worker's script must not post an empty answer.
+- `operation-order`: operations keep the order of the messages unless one is `:independent`. `*turn-seconds*`.
+- `run` waits in a thread; `submit` makes one. `unsupported-operation` from `submit` is gone.
+- `stop` in a timer callback ends the run that the callback is in, not the next one.
+- `load-policy` no longer refuses `cl-stack-executors`.
 
 License: MIT

@@ -15,7 +15,7 @@
           :feedback "It loads a native library; a WebAssembly image cannot.")
   (forbid :id "threads" :action "load"
           :when (and (needs threads) (not (provides threads)))
-          :feedback "It makes threads; a web worker has one.")
+          :feedback "It makes native threads; a web worker has one. Threads of concurrency-protocol work.")
   (permit :id "allowed" :action "load"))
 
 ;; It names a policy (POLICY-PROTOCOL:FIND-POLICY), not a variable.

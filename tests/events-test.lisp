@@ -107,17 +107,37 @@
                                                                  (declare (ignore status)))))
             'event:unsupported-operation))))
 
-(deftest no-thread-to-submit-to
+(deftest submit-makes-a-thread
   (with-worker-loop (b eb el)
     (let ((ran '()))
-      (ok (signals (setf *sink* (event:submit eb el (lambda () (push :thunk ran) 42)
-                                              :executor #'funcall))
-              'event:unsupported-operation))
-      (ok (null ran))
-      (testing "continue runs the thunk on the loop, then its callback"
-        (handler-bind ((event:unsupported-operation (lambda (c) (continue c))))
-          (event:submit eb el (lambda () (push :thunk ran) 42)
-                        :callback (lambda (&rest values) (push (list :callback values) ran))))
-        (ok (null ran) "as deferred work, not during submit")
+      (event:submit eb el (lambda () (push :thunk ran) 42)
+                    :callback (lambda (value) (push (list :callback value) ran)))
+      (event:run eb el)
+      (ok (equal '(:thunk (:callback 42)) (reverse ran)) "RUN waited for it")
+      (testing "an executor is used when given"
+        (event:submit eb el (lambda () (error "no")) :executor #'funcall
+                                                     :error-callback (lambda (condition) (push (princ-to-string condition) ran)))
         (event:run eb el)
-        (ok (equal '(:thunk (:callback (42))) (reverse ran)))))))
+        (ok (equal "no" (first ran)))))))
+
+(deftest submitted-work-that-ends-while-run-looks
+  ;; The thread starts to end when RUN is about to ask whether it may wait or return.
+  (with-worker-loop (b eb el)
+    (let ((missed 0)
+          (sink 0))
+      (flet ((run-once (callback)
+               (let ((gate nil))
+                 (event:submit eb el (lambda ()
+                                       (loop until gate do (threads:thread-yield)))
+                               :callback callback)
+                 (event:defer eb el (lambda ()
+                                      (setf gate t)
+                                      (loop repeat (random 20000)
+                                            do (setf sink (logxor sink 1)))))
+                 (event:run eb el))))
+        (loop repeat (if (fibers-p) 20 3000)
+              do (let ((ran nil))
+                   (run-once (lambda (value) (declare (ignore value)) (setf ran t)))
+                   (unless ran (incf missed)))
+                 (run-once nil))
+        (ok (= 0 missed) "RUN never blocks or leaves a callback behind")))))
